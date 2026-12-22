@@ -22,7 +22,9 @@ input{background:var(--papel);color:var(--noite);width:100%}
 button,.btn{background:var(--ouro);color:var(--noite);cursor:pointer;text-align:center;display:inline-block}
 .sec{background:transparent;color:var(--papel)}
 .linha{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
-#pastas .btn{flex:1 1 140px;padding:24px 12px;text-decoration:none}
+#pastas button{flex:1 1 140px;padding:24px 12px}
+figure .btn{text-decoration:none;font-size:14px;padding:9px}
+body:not(.admin) .adm{display:none}
 #grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 figure{background:var(--papel);padding:6px;border-radius:8px;display:flex;flex-direction:column;gap:6px}
 figure img,figure video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;background:#000}
@@ -49,37 +51,168 @@ footer{text-align:center;padding:30px 20px calc(30px + env(safe-area-inset-botto
 </header>
 
 <main>
-  <section>
-    <h2>Fotos e vídeos</h2>
-    <div id="pastas" class="linha"></div>
+  <section id="entrada">
+    <h2>Entrar no álbum</h2>
+    <input id="senha" type="password" placeholder="Senha da família ou de admin" aria-label="Senha">
+    <div class="linha"><button id="entrar">Entrar</button></div>
   </section>
+  <div id="album" hidden>
+    <div class="linha adm">
+      <button id="nova">Criar pasta</button>
+      <label class="btn">Trocar foto de capa<input id="fcapa" type="file" accept="image/*" hidden></label>
+    </div>
+    <section id="inicio"><h2>Pastas</h2><div id="pastas" class="linha"></div></section>
+    <section id="dentro" hidden>
+      <h2 id="titulo"></h2>
+      <div class="linha">
+        <button id="voltar" class="sec">Voltar</button>
+        <button id="zip">Baixar pasta toda</button>
+        <label class="btn adm">Enviar fotos e vídeos<input id="arquivos" type="file" accept="image/*,video/*" multiple hidden></label>
+      </div>
+      <div id="grade"></div>
+    </section>
+  </div>
+  <div id="status" role="status"></div>
 </main>
 
 <footer>Desenvolvido por Adam Gomes</footer>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
-// ===== SUAS PASTAS: nome e link do Google Drive =====
-const PASTAS = [
-  ["Cerimônia", "COLE_O_LINK_AQUI"],
-  ["Família", "COLE_O_LINK_AQUI"],
-  ["Vídeos", "COLE_O_LINK_AQUI"]
-];
-// ====================================================
-const $ = id => document.getElementById(id);
+// ===== COLE AQUI OS DADOS DO SEU SUPABASE =====
+const URL_SB = "https://SEU-PROJETO.supabase.co";
+const CHAVE = "SUA_CHAVE_PUBLISHABLE_OU_ANON";
+// ===============================================
+const EMAIL_FAMILIA = "familia@rallvin.app";
+const EMAIL_ADMIN = "admin@rallvin.app";
 
-for (const [nome, link] of PASTAS) {
-  const a = document.createElement("a");
-  a.className = "btn";
-  a.textContent = "📁 " + nome;
-  if (link.startsWith("https://")) { a.href = link; a.target = "_blank"; a.rel = "noopener"; }
-  else a.onclick = () => alert("Esta pasta ainda não tem link.");
-  $("pastas").append(a);
+const $ = id => document.getElementById(id);
+const aviso = t => $("status").textContent = t;
+let db, loja, pasta = "", itens = [];
+
+const limpa = n => n.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\w.\- ]/g,"").trim();
+function ok({data, error}) { if (error) throw error; return data; }
+const tenta = fn => async e => {
+  try { await fn(e); } catch (err) { aviso("Não deu certo: " + err.message); }
+};
+
+async function mostrarCapa() {
+  const {data} = await loja.createSignedUrl("_capa/foto", 3600);
+  if (data) { $("capa").style.backgroundImage = `url("${data.signedUrl}")`; $("capa").textContent = ""; }
 }
 
-// Foto de capa: arquivo capa.jpg na mesma pasta do index.html
-const foto = new Image();
-foto.onload = () => { $("capa").style.backgroundImage = "url(capa.jpg)"; $("capa").textContent = ""; };
-foto.src = "capa.jpg";
+async function inicio() {
+  $("entrada").hidden = $("dentro").hidden = true;
+  $("album").hidden = $("inicio").hidden = false;
+  const lista = ok(await loja.list("", {limit:1000}));
+  $("pastas").replaceChildren(...lista.filter(x => !x.id && x.name !== "_capa").map(x => {
+    const b = document.createElement("button");
+    b.textContent = "📁 " + x.name;
+    b.onclick = tenta(() => entrarPasta(x.name));
+    return b;
+  }));
+  if (!$("pastas").children.length) $("pastas").textContent = "Nenhuma pasta ainda.";
+  aviso("");
+}
+
+async function abrir(email) {
+  document.body.classList.toggle("admin", email === EMAIL_ADMIN);
+  await Promise.all([inicio(), mostrarCapa()]);
+}
+
+async function entrarPasta(nome) {
+  pasta = nome;
+  $("inicio").hidden = true; $("dentro").hidden = false;
+  $("titulo").textContent = nome;
+  $("grade").replaceChildren();
+  itens = [];
+  aviso("Carregando...");
+  const lista = ok(await loja.list(nome, {limit:1000})).filter(x => !x.name.startsWith("."));
+  const caminhos = lista.map(x => `${nome}/${x.name}`);
+  const links = caminhos.length ? ok(await loja.createSignedUrls(caminhos, 3600)) : [];
+  itens = lista.map((x, i) => ({nome:x.name, caminho:caminhos[i], url:links[i].signedUrl}));
+  itens.forEach(cartao);
+  aviso(itens.length ? "" : "Esta pasta ainda está vazia.");
+}
+
+function cartao(it) {
+  const fig = document.createElement("figure");
+  const video = /\.(mp4|mov|m4v|webm)$/i.test(it.nome);
+  const m = document.createElement(video ? "video" : "img");
+  if (video) { m.controls = true; m.playsInline = true; m.preload = "metadata"; m.src = it.url + "#t=0.1"; }
+  else { m.src = it.url; m.alt = ""; m.loading = "lazy"; }
+  const baixar = document.createElement("button");
+  baixar.textContent = video ? "Baixar vídeo" : "Baixar foto";
+  baixar.onclick = tenta(async () => {
+    location.href = ok(await loja.createSignedUrl(it.caminho, 600, {download:it.nome})).signedUrl;
+  });
+  const apagar = document.createElement("button");
+  apagar.textContent = "Apagar"; apagar.className = "sec adm";
+  apagar.onclick = tenta(async () => {
+    if (!confirm("Apagar este arquivo?")) return;
+    ok(await loja.remove([it.caminho]));
+    await entrarPasta(pasta);
+  });
+  fig.append(m, baixar, apagar);
+  $("grade").append(fig);
+}
+
+$("entrar").onclick = tenta(async () => {
+  if (!db) return aviso("Falta configurar o Supabase no arquivo.");
+  aviso("Entrando...");
+  const password = $("senha").value;
+  for (const email of [EMAIL_FAMILIA, EMAIL_ADMIN]) {
+    const {error} = await db.auth.signInWithPassword({email, password});
+    if (!error) return abrir(email);
+  }
+  aviso("Não foi possível entrar. Confira a senha e a configuração.");
+});
+$("voltar").onclick = tenta(inicio);
+$("nova").onclick = tenta(async () => {
+  const nome = limpa(prompt("Nome da pasta:") || "");
+  if (!nome || nome === "_capa") return;
+  ok(await loja.upload(nome + "/.pasta", new Blob(["x"]), {upsert:true}));
+  await entrarPasta(nome);
+});
+$("arquivos").onchange = tenta(async e => {
+  const fs = [...e.target.files], falhas = [];
+  for (const [i, f] of fs.entries()) {
+    aviso(`Enviando ${i+1} de ${fs.length}. Não feche a página.`);
+    const {error} = await loja.upload(`${pasta}/${Date.now()}-${i}-${limpa(f.name) || "arquivo.jpg"}`, f, {contentType:f.type});
+    if (error) falhas.push(f.name);
+  }
+  e.target.value = "";
+  await entrarPasta(pasta);
+  if (falhas.length) aviso("Não enviados (arquivo acima de 50 MB?): " + falhas.join(", "));
+});
+$("fcapa").onchange = tenta(async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  aviso("Enviando capa...");
+  ok(await loja.upload("_capa/foto", f, {upsert:true, contentType:f.type}));
+  await mostrarCapa();
+  aviso("Capa atualizada.");
+});
+$("zip").onclick = tenta(async () => {
+  if (!itens.length) return;
+  const zip = new JSZip();
+  for (const [i, it] of itens.entries()) {
+    aviso(`Preparando ${i+1} de ${itens.length}...`);
+    zip.file(it.nome, ok(await loja.download(it.caminho)));
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await zip.generateAsync({type:"blob"}));
+  a.download = pasta + ".zip";
+  a.click();
+  aviso("Pasta baixada.");
+});
+
+if (!URL_SB.includes("SEU-PROJETO")) {
+  db = supabase.createClient(URL_SB, CHAVE);
+  loja = db.storage.from("formatura");
+  db.auth.getSession().then(({data}) => data.session && tenta(abrir)(data.session.user.email));
+}
 
 addEventListener("scroll", () => {
   const max = document.documentElement.scrollHeight - innerHeight;

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Formatura do Rallvin</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,900&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--noite:#0d2b22;--cortina:#15473a;--papel:#f7f8f5;--ouro:#e8b84a;--azul:#a9bdf5}
+*{box-sizing:border-box;margin:0}
+body{font-family:Figtree,sans-serif;color:var(--papel);min-height:100vh;
+ background:repeating-linear-gradient(90deg,var(--noite) 0 38px,var(--cortina) 70px,var(--noite) 110px)}
+header{min-height:92vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 40px 32px 20px}
+#capa{width:min(78vw,330px);aspect-ratio:3/4;border-radius:200px 200px 12px 12px;border:4px solid var(--ouro);background:var(--cortina) center/cover;display:grid;place-items:center;font-size:90px;margin-bottom:24px}
+h1{font:900 clamp(56px,18vw,120px)/.95 Fraunces,serif;color:var(--ouro)}
+h2{font:600 28px Fraunces,serif;margin-bottom:14px}
+p{line-height:1.6;max-width:34ch;margin-top:12px}
+main{max-width:760px;margin:auto;padding:30px 40px 60px 18px}
+input,button,.btn{font:600 16px Figtree,sans-serif;border-radius:10px;padding:13px 16px;border:2px solid var(--ouro)}
+input{background:var(--papel);color:var(--noite);width:100%}
+button,.btn{background:var(--ouro);color:var(--noite);cursor:pointer;text-align:center;display:inline-block}
+.sec{background:transparent;color:var(--papel)}
+.linha{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+#pastas .btn{flex:1 1 140px;padding:24px 12px;text-decoration:none}
+#grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+figure{background:var(--papel);padding:6px;border-radius:8px;display:flex;flex-direction:column;gap:6px}
+figure img,figure video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px;background:#000}
+figure button{padding:9px;font-size:14px}
+figure .sec{color:#a12622;border-color:#a12622}
+[hidden]{display:none!important}
+#status{color:var(--azul);min-height:24px;margin:10px 0}
+#trilho{position:fixed;right:14px;top:6vh;height:84vh;width:3px;background:#ffffff30;z-index:5}
+#barra{width:100%;background:var(--ouro);height:0}
+#chapeu{position:absolute;left:50%;top:0;font-size:32px;transform:translate(-50%,-50%)}
+.conf{position:fixed;top:-20px;width:8px;height:14px;pointer-events:none;animation:cai 3.5s ease-in forwards}
+@keyframes cai{to{transform:translateY(105vh) rotate(720deg)}}
+footer{text-align:center;padding:30px 20px calc(30px + env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce){.conf{display:none}}
+</style>
+</head>
+<body>
+<div id="trilho" aria-hidden="true"><div id="barra"></div><span id="chapeu">🎓</span></div>
+
+<header>
+  <div id="capa">🎓</div>
+  <h1>Rallvin</h1>
+  <p>Formatura do ensino fundamental. Um capítulo fechado, e as lembranças ficam guardadas aqui.</p>
+</header>
+
+<main>
+  <section>
+    <h2>Fotos e vídeos</h2>
+    <div id="pastas" class="linha"></div>
+  </section>
+</main>
+
+<footer>Desenvolvido por Adam Gomes</footer>
+
+<script>
+// ===== SUAS PASTAS: nome e link do Google Drive =====
+const PASTAS = [
+  ["Cerimônia", "COLE_O_LINK_AQUI"],
+  ["Família", "COLE_O_LINK_AQUI"],
+  ["Vídeos", "COLE_O_LINK_AQUI"]
+];
+// ====================================================
+const $ = id => document.getElementById(id);
+
+for (const [nome, link] of PASTAS) {
+  const a = document.createElement("a");
+  a.className = "btn";
+  a.textContent = "📁 " + nome;
+  if (link.startsWith("https://")) { a.href = link; a.target = "_blank"; a.rel = "noopener"; }
+  else a.onclick = () => alert("Esta pasta ainda não tem link.");
+  $("pastas").append(a);
+}
+
+// Foto de capa: arquivo capa.jpg na mesma pasta do index.html
+const foto = new Image();
+foto.onload = () => { $("capa").style.backgroundImage = "url(capa.jpg)"; $("capa").textContent = ""; };
+foto.src = "capa.jpg";
+
+addEventListener("scroll", () => {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  const p = max > 0 ? Math.min(1, scrollY / max) * 100 : 0;
+  $("barra").style.height = $("chapeu").style.top = p + "%";
+}, {passive:true});
+
+for (let i = 0; i < 60; i++) {
+  const c = document.createElement("i");
+  c.className = "conf";
+  c.style.cssText = `left:${Math.random()*100}vw;background:${["#e8b84a","#f7f8f5","#a9bdf5"][i%3]};animation-delay:${Math.random()*2}s`;
+  c.onanimationend = () => c.remove();
+  document.body.append(c);
+}
+
+</script>
+</body>
+</html>
